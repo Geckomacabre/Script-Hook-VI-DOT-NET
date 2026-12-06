@@ -1,0 +1,12 @@
+[package]
+name = "dotnet-host"
+version = "0.1.0"
+edition = "2024"
+description = "ScriptHookVIDotNet.asi: hosts .NET 8 and starts Script Hook VI .NET"
+
+[lib]
+name = "ScriptHookVIDotNet"
+crate-type = ["cdylib"]
+
+[dependencies]
+windows-sys.workspace = true

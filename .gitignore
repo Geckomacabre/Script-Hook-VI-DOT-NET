@@ -1,0 +1,6 @@
+/target
+*.log
+# Made locally from the game's scripts by tools/gen-natives.py: never committed.
+dotnet/ScriptHookVIDotNet/Generated/
+bin/
+obj/
