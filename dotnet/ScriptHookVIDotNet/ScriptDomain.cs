@@ -93,8 +93,8 @@ namespace GTA
         internal static void Key(uint vk, bool alt, bool down)
         {
             Keys k = (Keys)vk;
-            if ((User32.GetKeyState(0x10) & 0x8000) != 0) k |= Keys.Shift;
-            if ((User32.GetKeyState(0x11) & 0x8000) != 0) k |= Keys.Control;
+            if (User32.GetAsyncKeyState(0x10) < 0) k |= Keys.Shift;
+            if (User32.GetAsyncKeyState(0x11) < 0) k |= Keys.Control;
             if (alt) k |= Keys.Alt;
             if (down && (Keys)vk == ReloadKey) { reload = true; return; }
             if (down && (Keys)vk == GameConsole.ToggleKey) { GameConsole.Toggle(); return; }
@@ -206,10 +206,18 @@ namespace GTA
             try
             {
                 ScriptDomain.Root = Marshal.PtrToStringUni(root) ?? "";
+                uint api = 0;
+                try { api = Shvi.shviApiVersion(); } catch (EntryPointNotFoundException) { }
+                if (api < 2)
+                {
+                    Shvi.Log("ScriptHookVI.dll is too old (needs API 2: nativeInvoke and scriptRegisterTick): not started");
+                    return 1;
+                }
                 Shvi.Log($"Script Hook VI .NET {typeof(Host).Assembly.GetName().Version} on .NET {Environment.Version}, game build {Shvi.GameBuild}; console {GameConsole.ToggleKey}, reload {ScriptDomain.ReloadKey}");
                 ScriptDomain.Start();
+                // Keys are read in the tick, so all of this assembly's work on the game's thread runs
+                // in the one tick script (never on that thread's own stack as well).
                 Shvi.scriptRegisterTick(Module, &OnTick);
-                Shvi.keyboardHandlerRegister(&OnKey);
                 return 0;
             }
             catch (Exception e)
@@ -222,15 +230,28 @@ namespace GTA
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
         static void OnTick()
         {
+            try { PollKeys(); }
+            catch (Exception e) { try { Shvi.Log("keys: " + e); } catch (Exception) { } }
             try { ScriptDomain.Tick(); }
             catch (Exception e) { try { Shvi.Log("tick: " + e); } catch (Exception) { } }
         }
 
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
-        static void OnKey(uint key, ushort repeats, byte scan, int extended, int alt, int wasDown, int isUp)
+        static readonly bool[] keyDown = new bool[256];
+
+        /// <summary>Key changes since the last tick, while one of the game's windows is in front (not the console).</summary>
+        static void PollKeys()
         {
-            try { ScriptDomain.Key(key, alt != 0, isUp == 0); }
-            catch (Exception) { }
+            IntPtr front = User32.GetForegroundWindow();
+            uint thread = User32.GetWindowThreadProcessId(front, out uint pid);
+            if (pid != (uint)Environment.ProcessId || thread == GameConsole.UiThreadId) return;
+            bool alt = User32.GetAsyncKeyState(0x12) < 0;
+            for (int vk = 1; vk < 255; vk++)
+            {
+                bool down = User32.GetAsyncKeyState(vk) < 0;
+                if (down == keyDown[vk]) continue;
+                keyDown[vk] = down;
+                ScriptDomain.Key((uint)vk, alt, down);
+            }
         }
     }
 }

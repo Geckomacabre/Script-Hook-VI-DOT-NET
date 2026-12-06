@@ -15,7 +15,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace GTA
 {
     /// <summary>
-    /// The console (F4, as in Script Hook V .NET): a window over the game with the live ScriptHookVI.log
+    /// The console (F4, as in Script Hook V .NET): a window over the game with the live .NET log
     /// and a C# line. A line is an expression (its value is printed) or statements; it runs on a script
     /// thread, so natives work. Commands: Help(), Reload(), List(), Abort("name"), Clear().
     /// The window is ours (not a Windows console: closing one of those would close the game); closing
@@ -27,14 +27,17 @@ namespace GTA
         static ConsoleForm? form;
         static Thread? ui;
         static readonly ConcurrentQueue<Func<object?>> pending = new();
+        /// <summary>The window's thread (its keys are not the game's).</summary>
+        internal static volatile uint UiThreadId;
 
-        /// <summary>From the game's key handler (game window in front) or the window itself.</summary>
+        /// <summary>From the game's keys (game window in front) or the window itself.</summary>
         internal static void Toggle()
         {
             if (ui == null)
             {
                 ui = new Thread(() =>
                 {
+                    UiThreadId = Kernel32.GetCurrentThreadId();
                     Application.EnableVisualStyles();
                     form = new ConsoleForm();
                     Application.Run(form);
@@ -50,6 +53,15 @@ namespace GTA
         internal static bool TryTake(out Func<object?> run) => pending.TryDequeue(out run!);
 
         internal static void Print(string text) => form?.Append(text);
+
+        static readonly ConcurrentQueue<string> logLines = new();
+
+        /// <summary>A log line for the window (the last 500 wait until it shows them).</summary>
+        internal static void Log(string line)
+        {
+            logLines.Enqueue(line);
+            while (logLines.Count > 500 && logLines.TryDequeue(out _)) { }
+        }
 
         internal static void Submit(string line)
         {
@@ -102,7 +114,6 @@ namespace GTA
             readonly List<string> history = new();
             int at;
             readonly System.Windows.Forms.Timer tail = new() { Interval = 250 };
-            long logPos;
 
             public ConsoleForm()
             {
@@ -128,9 +139,6 @@ namespace GTA
                 Shown += (_, _) => input.Focus();
                 tail.Tick += (_, _) => Tail();
                 tail.Start();
-                string path = Path.Combine(ScriptDomain.Root, "ScriptHookVI.log");
-                // Start with the last part of the log.
-                try { logPos = System.Math.Max(0, new FileInfo(path).Length - 16384); } catch (Exception) { }
                 Append("Script Hook VI .NET console. Type C# (an expression prints its value) or Help().");
             }
 
@@ -150,21 +158,14 @@ namespace GTA
                 }));
             }
 
+            /// <summary>The log lines written since the last look (on the window's thread).</summary>
             void Tail()
             {
-                string path = Path.Combine(ScriptDomain.Root, "ScriptHookVI.log");
-                try
-                {
-                    using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    if (f.Length < logPos) logPos = 0;
-                    if (f.Length == logPos) return;
-                    f.Position = logPos;
-                    var buf = new byte[f.Length - logPos];
-                    int n = f.Read(buf, 0, buf.Length);
-                    logPos += n;
-                    log.AppendText(Encoding.UTF8.GetString(buf, 0, n).Replace("\r\n", "\n").Replace("\n", Environment.NewLine));
-                }
-                catch (Exception) { }
+                var text = new StringBuilder();
+                while (logLines.TryDequeue(out var line)) text.Append(line.Replace("\n", Environment.NewLine)).Append(Environment.NewLine);
+                if (text.Length == 0) return;
+                if (log.TextLength > 200_000) log.Text = log.Text[^100_000..];
+                log.AppendText(text.ToString());
             }
 
             void OnInputKey(object? sender, KeyEventArgs e)

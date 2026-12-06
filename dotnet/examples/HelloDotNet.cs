@@ -1,5 +1,5 @@
 // Script Hook VI .NET test script: drop into scripts\ as a .cs file (compiled at load).
-// - every 2 s: the player's position, heading, health and the time of day, in ScriptHookVI.log;
+// - every 2 s: the player's position, heading, health and the time of day, in the log;
 // - F7: 5 m up (a blocking Wait loop in a key handler, then a check);
 // - Insert reloads every script.
 using System;

@@ -21,7 +21,7 @@ fn wstr(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-/// A line in ScriptHookVI.log, through Script Hook VI's own export.
+/// A log line, through Script Hook VI's own export (larp's log).
 fn log(s: &str) {
     // SAFETY: ScriptHookVI.dll is loaded (it loaded us); shviLog takes a NUL-terminated string.
     unsafe {
@@ -121,7 +121,7 @@ pub unsafe extern "system" fn DllMain(module: *mut c_void, reason: u32, _: *mut 
         // SAFETY: our module, a buffer of its length.
         let n = unsafe { GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) } as usize;
         let path = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
-        // The .asi may sit in scripts\ or next to ScriptHookVI.dll; the managed files are in <root>\dotnet.
+        // The .asi sits in scripts\ (or in <root> itself); the managed files are in <root>\dotnet.
         let mut dir = path.parent().map(PathBuf::from).unwrap_or_default();
         if !dir.join("dotnet").exists() && dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("scripts")) {
             dir.pop();

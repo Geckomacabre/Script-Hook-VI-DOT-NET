@@ -19,7 +19,7 @@ namespace GTA.Native
         public static extern void scriptUnregisterTick(IntPtr module);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-        public static extern void keyboardHandlerRegister(delegate* unmanaged[Cdecl]<uint, ushort, byte, int, int, int, int, void> f);
+        public static extern uint shviApiVersion();
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         static extern void shviLog(byte* text);
@@ -33,12 +33,25 @@ namespace GTA.Native
         {
             byte[] b = Encoding.UTF8.GetBytes("[.NET] " + text + "\0");
             fixed (byte* p = b) shviLog(p);
+            GameConsole.Log("[.NET] " + text);
         }
     }
 
     internal static class User32
     {
         [DllImport("user32.dll")]
-        public static extern short GetKeyState(int vk);
+        public static extern short GetAsyncKeyState(int vk);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    }
+
+    internal static class Kernel32
+    {
+        [DllImport("kernel32.dll")]
+        public static extern uint GetCurrentThreadId();
     }
 }

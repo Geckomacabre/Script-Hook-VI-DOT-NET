@@ -93,7 +93,7 @@ namespace GTA
             new(Function.Call<int>(Hash.GET_CLOCK_HOURS), Function.Call<int>(Hash.GET_CLOCK_MINUTES), 0);
     }
 
-    /// <summary>Lines in ScriptHookVI.log.</summary>
+    /// <summary>Lines in larp's log and the F4 console.</summary>
     public static class Log
     {
         public static void Write(string text) => Shvi.Log(text);
